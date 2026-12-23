@@ -21,8 +21,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfilePageResponse;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.InitBinder;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.beans.propertyeditors.StringTrimmerEditor;
 
+@Validated
 @RestController
 @RequestMapping("/api/profiles")
 public class FilmmakerProfileController {
@@ -33,6 +40,11 @@ public class FilmmakerProfileController {
         this.service = service;
     }
 
+    @InitBinder
+    public void trimQueryStrings(WebDataBinder binder) {
+        binder.registerCustomEditor(String.class, new StringTrimmerEditor(false));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public FilmmakerProfileResponse create(@Valid @RequestBody FilmmakerProfileCreateRequest request) {
@@ -40,8 +52,9 @@ public class FilmmakerProfileController {
     }
 
     @GetMapping
-    public List<FilmmakerProfileResponse> findAll() {
-        return service.findAll();
+    public FilmmakerProfilePageResponse findAll(@RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.findAll(page, size);
     }
 
     @GetMapping("/{id}")
@@ -62,7 +75,9 @@ public class FilmmakerProfileController {
     }
 
     @GetMapping("/search")
-    public List<FilmmakerProfileResponse> searchByTag(@RequestParam @NotBlank @Size(max = 60) String tag) {
-        return service.searchByTag(tag);
+    public FilmmakerProfilePageResponse searchByTag(@RequestParam @NotBlank @Size(min = 1, max = 40) String tag,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.searchByTag(tag, page, size);
     }
 }
