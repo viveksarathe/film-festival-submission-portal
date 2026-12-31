@@ -8,26 +8,31 @@ import edu.sst.filmfestivalsubmissionportal.entity.FilmmakerProfile;
 import edu.sst.filmfestivalsubmissionportal.repository.FilmmakerProfileRepository;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
+import jakarta.validation.Validator;
+import edu.sst.filmfestivalsubmissionportal.exception.*;
+import edu.sst.filmfestivalsubmissionportal.dto.FilmmakerProfilePageResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
+
+
 import java.util.Locale;
 
 @Service
 @Transactional(readOnly = true)
 public class FilmmakerProfileService {
 
+    private final Validator validator;
     private final FilmmakerProfileRepository profiles;
 
-    public FilmmakerProfileService(FilmmakerProfileRepository profiles) {
+    public FilmmakerProfileService(FilmmakerProfileRepository profiles, Validator validator) {
         this.profiles = profiles;
+        this.validator = validator;
     }
 
     @Transactional
     public FilmmakerProfileResponse create(FilmmakerProfileCreateRequest request) {
+        Requests.validate(validator, request);
         String email = normalizeEmail(request.email());
         checkEmailAvailable(email, null);
         FilmmakerProfile profile = new FilmmakerProfile(request.name().strip(), email,
@@ -35,8 +40,8 @@ public class FilmmakerProfileService {
         return toResponse(save(profile));
     }
 
-    public List<FilmmakerProfileResponse> findAll() {
-        return profiles.findAll().stream().map(this::toResponse).toList();
+    public FilmmakerProfilePageResponse findAll(int page, int size) {
+        return FilmmakerProfilePageResponse.from(Requests.query(page, size, profiles::findAll).map(this::toResponse));
     }
 
     public FilmmakerProfileResponse findById(Long id) {
@@ -45,6 +50,7 @@ public class FilmmakerProfileService {
 
     @Transactional
     public FilmmakerProfileResponse replace(Long id, FilmmakerProfileReplaceRequest request) {
+        Requests.validate(validator, request);
         FilmmakerProfile profile = requireProfile(id);
         String email = normalizeEmail(request.email());
         checkEmailAvailable(email, id);
@@ -54,6 +60,7 @@ public class FilmmakerProfileService {
 
     @Transactional
     public FilmmakerProfileResponse patch(Long id, FilmmakerProfilePatchRequest request) {
+        Requests.validate(validator, request);
         FilmmakerProfile profile = requireProfile(id);
         String email = profile.getEmail();
         if (request.email() != null) {
@@ -69,13 +76,14 @@ public class FilmmakerProfileService {
         return toResponse(save(profile));
     }
 
-    public List<FilmmakerProfileResponse> searchByTag(String tag) {
-        return profiles.findDistinctByTag(tag.strip()).stream().map(this::toResponse).toList();
+    public FilmmakerProfilePageResponse searchByTag(String tag, int page, int size) {
+        return FilmmakerProfilePageResponse.from(Requests.query(page, size, pageable -> profiles.findDistinctByTag(Requests.tag(tag), pageable)).map(this::toResponse));
     }
 
     FilmmakerProfile requireProfile(Long id) {
+        Requests.id(id);
         return profiles.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Filmmaker profile not found"));
+                .orElseThrow(() -> new FilmmakerProfileNotFoundException("Filmmaker profile not found: " + id));
     }
 
     private void checkEmailAvailable(String email, Long currentId) {
@@ -103,8 +111,8 @@ public class FilmmakerProfileService {
         return email.toLowerCase(Locale.ROOT);
     }
 
-    private ResponseStatusException duplicateEmail() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "Contact email is already in use");
+    private DuplicateFilmmakerProfileEmailException duplicateEmail() {
+        return new DuplicateFilmmakerProfileEmailException("Contact email is already in use");
     }
 
     private FilmmakerProfileResponse toResponse(FilmmakerProfile profile) {

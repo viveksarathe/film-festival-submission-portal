@@ -21,8 +21,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import edu.sst.filmfestivalsubmissionportal.dto.FilmEntryPageResponse;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.InitBinder;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.beans.propertyeditors.StringTrimmerEditor;
 
+@Validated
 @RestController
 @RequestMapping("/api/listings")
 public class FilmEntryController {
@@ -33,6 +40,11 @@ public class FilmEntryController {
         this.service = service;
     }
 
+    @InitBinder
+    public void trimQueryStrings(WebDataBinder binder) {
+        binder.registerCustomEditor(String.class, new StringTrimmerEditor(false));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public FilmEntryResponse create(@Valid @RequestBody FilmEntryCreateRequest request) {
@@ -40,8 +52,9 @@ public class FilmEntryController {
     }
 
     @GetMapping
-    public List<FilmEntryResponse> findAll() {
-        return service.findAll();
+    public FilmEntryPageResponse findAll(@RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.findAll(page, size);
     }
 
     @GetMapping("/{id}")
@@ -62,12 +75,16 @@ public class FilmEntryController {
     }
 
     @GetMapping("/search")
-    public List<FilmEntryResponse> searchByTag(@RequestParam @NotBlank @Size(max = 60) String tag) {
-        return service.searchByTag(tag);
+    public FilmEntryPageResponse searchByTag(@RequestParam @NotBlank @Size(min = 1, max = 40) String tag,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.searchByTag(tag, page, size);
     }
 
     @GetMapping("/by-owner/{ownerId}")
-    public List<FilmEntryResponse> findByOwnerId(@PathVariable @Positive Long ownerId) {
-        return service.findByOwnerId(ownerId);
+    public FilmEntryPageResponse findByOwnerId(@PathVariable @Positive Long ownerId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.findByOwnerId(ownerId, page, size);
     }
 }
